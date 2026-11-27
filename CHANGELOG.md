@@ -6,7 +6,16 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-27
+
 ### Added
+- NATS Studio as a web app for local development: `apps/server` serves the UI
+  and the desktop command surface over a WebSocket, packaged as a ~25 MB
+  `FROM scratch` image. Run it next to the dev broker with
+  `docker compose -f deploy/nats/docker-compose.yml --profile web up -d --build`,
+  or pull it from GHCR (published on version tags for amd64 and arm64).
+  Single user, no login, localhost only; secrets are stored unencrypted in its
+  data volume.
 - Every split view is resizable: drag the divider between the panes in Live
   Tail, Sessions, Message Browser, Publisher, Request/Reply, Streams,
   Consumers, Key-Value, Object Store, and Connections. The nav sidebar
@@ -118,7 +127,8 @@ First public release.
 - Cross-platform installers (Windows `.msi`/`.exe`, macOS `.dmg`, Linux
   `.AppImage`/`.deb`) built per-OS in CI.
 
-[Unreleased]: https://github.com/himanshu-systems/nats-studio/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/himanshu-systems/nats-studio/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/himanshu-systems/nats-studio/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/himanshu-systems/nats-studio/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/himanshu-systems/nats-studio/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/himanshu-systems/nats-studio/compare/v0.1.0...v0.2.0

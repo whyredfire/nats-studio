@@ -57,3 +57,27 @@ nats --server nats://127.0.0.1:4222 account info
 Server settings live in [`nats-server.conf`](./nats-server.conf) (limits,
 JetStream store, monitoring). JetStream state persists in the Docker named
 volume `nats-studio-jetstream` (mounted at `/data/jetstream`).
+
+## Web UI (optional)
+
+The same compose file can also run NATS Studio as a web app in a container
+(`apps/server`), next to the broker. This is for **local development** only: there is
+no login, so it is published on `127.0.0.1` only.
+
+```bash
+docker compose -f deploy/nats/docker-compose.yml --profile web up -d --build
+# open http://localhost:8080   (port taken? prefix with STUDIO_PORT=18080)
+```
+
+- Inside the container the broker is `nats://nats:4222` (the new-connection form
+  defaults to it; monitoring is derived as `http://nats:8222`). `127.0.0.1` there is the
+  container itself. To reach a NATS on your host, use `nats://host.docker.internal:4222`.
+- Profiles, settings and saved requests live in the `nats-studio-web-data` volume.
+  Secrets (passwords, tokens, seeds) are stored **unencrypted** in that volume's
+  `secrets.json` (mode 0600), since a container has no OS keychain.
+- There are no native file pickers. File paths (creds, TLS files, object-store
+  streaming upload/download) are paths inside the container. `deploy/nats/files` is
+  mounted at `/files`.
+- Run it without Docker: `VITE_WEB=1 pnpm --filter nats-studio-desktop build`, then
+  `cargo run -p nats-studio-server` (env: `NS_BIND`, `NS_DATA_DIR`, `NS_STATIC_DIR`,
+  `NS_ALLOWED_HOSTS`; see `apps/server/src/main.rs`).

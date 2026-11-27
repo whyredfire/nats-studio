@@ -31,8 +31,11 @@ fn main() {
 
             // Composition root: build the service registry (opens the DB, etc.).
             let handle = app.handle().clone();
-            let app_state = tauri::async_runtime::block_on(state::build_state(&handle, log_store))
-                .map_err(|e| e.to_string())?;
+            let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+            let secrets = std::sync::Arc::new(ns_security::KeyringSecretStore::new());
+            let app_state =
+                tauri::async_runtime::block_on(state::build_state(&data_dir, secrets, log_store))
+                    .map_err(|e| e.to_string())?;
 
             // Start the only bus->Tauri translator, then hand state to Tauri.
             let bus = app_state.events.clone();

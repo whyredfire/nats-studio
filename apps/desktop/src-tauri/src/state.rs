@@ -1,7 +1,9 @@
 //! The application composition root: build `AppState` by constructing the
 //! concrete adapters and injecting them (as `ns-core` ports) into the services.
-//! This is the ONLY place infrastructure is wired to the domain.
+//! This is the ONLY place infrastructure is wired to the domain. Tauri-free so the
+//! web server (`apps/server`) shares it; each shell passes its data dir and secret store.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -16,12 +18,10 @@ use ns_jetstream::JetStreamService;
 use ns_monitor::MonitorService;
 use ns_nats::AsyncNatsFactory;
 use ns_pubsub::PubSubService;
-use ns_security::KeyringSecretStore;
 use ns_storage::{Db, SqliteConnectionProfileRepo, SqliteSavedRequestRepo, SqliteSettingsRepo};
 use ns_telemetry::LogStore;
-use tauri::{AppHandle, Manager, Runtime};
 
-/// Shared, thread-safe application state stored in Tauri's managed state.
+/// Shared, thread-safe application state (Tauri managed state / the web server's `Arc`).
 pub struct AppState {
     pub connections: Arc<ConnectionService>,
     pub pubsub: Arc<PubSubService>,
@@ -37,9 +37,12 @@ pub struct AppState {
 }
 
 /// Construct every adapter and assemble the service registry.
-pub async fn build_state<R: Runtime>(app: &AppHandle<R>, log_store: LogStore) -> Result<AppState> {
-    let data_dir = app.path().app_data_dir().context("resolve app data dir")?;
-    std::fs::create_dir_all(&data_dir).context("create app data dir")?;
+pub async fn build_state(
+    data_dir: &Path,
+    secrets: Arc<dyn SecretStore>,
+    log_store: LogStore,
+) -> Result<AppState> {
+    std::fs::create_dir_all(data_dir).context("create app data dir")?;
 
     let db = Db::open(data_dir.join("studio.db"))
         .await
@@ -49,7 +52,6 @@ pub async fn build_state<R: Runtime>(app: &AppHandle<R>, log_store: LogStore) ->
         Arc::new(SqliteConnectionProfileRepo::new(db.clone()));
     let saved_requests = Arc::new(SqliteSavedRequestRepo::new(db.clone()));
     let settings_repo = Arc::new(SqliteSettingsRepo::new(db));
-    let secrets: Arc<dyn SecretStore> = Arc::new(KeyringSecretStore::new());
     // Inject the rustls ClientConfig builder from ns-security (composition root
     // owns this cross-adapter wiring so ns-nats needn't depend on ns-security).
     let factory: Arc<dyn NatsClientFactory> = Arc::new(AsyncNatsFactory::new(Arc::new(|tls| {

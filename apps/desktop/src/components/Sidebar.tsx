@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ipc } from "@bindings";
+import { ipc, isWeb } from "@bindings";
 import { NAV, type NavItem } from "../nav";
 import { useUiStore } from "../lib/uiStore";
 import { Logo } from "./Logo";
@@ -107,7 +107,8 @@ export function Sidebar(): JSX.Element {
         <button
           type="button"
           onClick={() => setUpdatesOpen(true)}
-          title="About & check for updates"
+          disabled={isWeb} // the web build updates by rebuilding its image
+          title={isWeb ? undefined : "About & check for updates"}
           className="border-t border-border px-4 py-2.5 text-left text-[11px] text-faint transition-colors hover:bg-surface-2 hover:text-muted"
         >
           v{info.version} · {info.os}/{info.arch} · {info.buildChannel}

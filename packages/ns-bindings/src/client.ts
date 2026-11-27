@@ -96,21 +96,91 @@ function isIpcError(value: unknown): value is IpcError {
   );
 }
 
+function rethrow(raw: unknown): never {
+  if (isIpcError(raw)) throw new NatsStudioError(raw);
+  throw raw;
+}
+
 /**
- * The single choke point for every Tauri command. Commands take one argument
+ * Web build (`VITE_WEB=1`): served by `apps/server`, which speaks the same
+ * commands over one WebSocket instead of Tauri IPC. Desktop-only UI (native
+ * file dialogs, the updater) checks this flag.
+ */
+export const isWeb = import.meta.env.VITE_WEB === "1";
+
+// --- web transport: one socket carries calls, channel frames and app events ---
+type Frame =
+  | { id: number; ok?: unknown; err?: unknown }
+  | { channel: number; data: unknown }
+  | { event: AppEvent };
+let socket: Promise<WebSocket> | null = null;
+let nextId = 1;
+const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: unknown) => void }>();
+const channels = new Map<number, (data: unknown) => void>();
+const appListeners = new Set<(event: AppEvent) => void>();
+
+function connect(): Promise<WebSocket> {
+  socket ??= new Promise((resolve, reject) => {
+    const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/ws`);
+    ws.onopen = () => resolve(ws);
+    ws.onmessage = (msg) => {
+      const frame = JSON.parse(msg.data as string) as Frame;
+      if ("id" in frame) {
+        const p = pending.get(frame.id);
+        pending.delete(frame.id);
+        if ("err" in frame) p?.reject(frame.err);
+        else p?.resolve(frame.ok);
+      } else if ("channel" in frame) {
+        channels.get(frame.channel)?.(frame.data);
+      } else {
+        appListeners.forEach((h) => h(frame.event));
+      }
+    };
+    ws.onclose = () => {
+      // The server drops this socket's subscriptions; the next call reconnects.
+      socket = null;
+      const lost = new Error("Lost connection to the NATS Studio server");
+      pending.forEach((p) => p.reject(lost));
+      pending.clear();
+      reject(new Error("Cannot reach the NATS Studio server"));
+    };
+  });
+  return socket;
+}
+
+async function invokeRaw<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  if (!isWeb) return invoke<T>(command, args);
+  const ws = await connect();
+  const id = nextId++;
+  return new Promise<T>((resolve, reject) => {
+    pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+    ws.send(JSON.stringify({ id, cmd: command, args: args ?? {} }));
+  });
+}
+
+/** A streaming callback argument: a Tauri `Channel`, or a socket channel id on web. */
+function channel<T>(onmessage: (data: T) => void): { arg: unknown; close: () => void } {
+  if (!isWeb) {
+    const ch = new Channel<T>();
+    ch.onmessage = onmessage;
+    return { arg: ch, close: () => {} };
+  }
+  const id = nextId++;
+  channels.set(id, onmessage as (data: unknown) => void);
+  return { arg: id, close: () => channels.delete(id) };
+}
+
+/** Web only: close a subscription's channel when it is unsubscribed. */
+const subscriptionChannels = new Map<string, () => void>();
+
+/**
+ * The single choke point for every command. Commands take one argument
  * named `req` and reject with an `IpcError`, which we normalize to a typed
  * `NatsStudioError`. Feature code must call through the `ipc` facade below,
  * never `invoke` with a string literal.
  */
 export async function call<T>(command: string, req?: unknown): Promise<T> {
-  try {
-    return await invoke<T>(command, req === undefined ? undefined : { req });
-  } catch (raw) {
-    if (isIpcError(raw)) {
-      throw new NatsStudioError(raw);
-    }
-    throw raw;
-  }
+  return invokeRaw<T>(command, req === undefined ? undefined : { req }).catch(rethrow);
 }
 
 /** Typed command facade, namespaced by subsystem. */
@@ -157,17 +227,23 @@ export const ipc = {
       req: SubscribeRequest,
       onEvent: (event: SubStreamEvent) => void,
     ): Promise<SubscriptionHandle> => {
-      const channel = new Channel<SubStreamEvent>();
-      channel.onmessage = onEvent;
-      return invoke<SubscriptionHandle>("pubsub_subscribe", { req, onEvent: channel }).catch(
+      const ch = channel(onEvent);
+      return invokeRaw<SubscriptionHandle>("pubsub_subscribe", { req, onEvent: ch.arg }).then(
+        (handle) => {
+          subscriptionChannels.set(handle.subscriptionId, ch.close);
+          return handle;
+        },
         (raw: unknown) => {
-          if (isIpcError(raw)) throw new NatsStudioError(raw);
-          throw raw;
+          ch.close();
+          return rethrow(raw);
         },
       );
     },
-    unsubscribe: (subscriptionId: string) =>
-      call<void>("pubsub_unsubscribe", { subscriptionId }),
+    unsubscribe: (subscriptionId: string) => {
+      subscriptionChannels.get(subscriptionId)?.();
+      subscriptionChannels.delete(subscriptionId);
+      return call<void>("pubsub_unsubscribe", { subscriptionId });
+    },
   },
   jetstream: {
     listStreams: (req: ListStreamsRequest) =>
@@ -212,14 +288,10 @@ export const ipc = {
       req: ObjectStreamRequest,
       onProgress: (p: ObjectProgress) => void,
     ): Promise<ObjectInfoDto> => {
-      const channel = new Channel<ObjectProgress>();
-      channel.onmessage = onProgress;
-      return invoke<ObjectInfoDto>("js_object_put_file", { req, onProgress: channel }).catch(
-        (raw: unknown) => {
-          if (isIpcError(raw)) throw new NatsStudioError(raw);
-          throw raw;
-        },
-      );
+      const ch = channel(onProgress);
+      return invokeRaw<ObjectInfoDto>("js_object_put_file", { req, onProgress: ch.arg })
+        .catch(rethrow)
+        .finally(ch.close);
     },
     /**
      * Stream an object to a local file (uncapped). Progress ticks arrive on
@@ -229,14 +301,10 @@ export const ipc = {
       req: ObjectStreamRequest,
       onProgress: (p: ObjectProgress) => void,
     ): Promise<void> => {
-      const channel = new Channel<ObjectProgress>();
-      channel.onmessage = onProgress;
-      return invoke<void>("js_object_get_file", { req, onProgress: channel }).catch(
-        (raw: unknown) => {
-          if (isIpcError(raw)) throw new NatsStudioError(raw);
-          throw raw;
-        },
-      );
+      const ch = channel(onProgress);
+      return invokeRaw<void>("js_object_get_file", { req, onProgress: ch.arg })
+        .catch(rethrow)
+        .finally(ch.close);
     },
   },
   monitor: {
@@ -251,7 +319,12 @@ export const ipc = {
  * `topic`; consumers switch on `payload`.
  */
 export function onAppEvent(handler: (event: AppEvent) => void): Promise<UnlistenFn> {
-  return listen<AppEvent>("ns://event", (msg) => handler(msg.payload));
+  if (!isWeb) return listen<AppEvent>("ns://event", (msg) => handler(msg.payload));
+  appListeners.add(handler);
+  void connect().catch(() => {}); // events flow once the socket is open
+  return Promise.resolve(() => {
+    appListeners.delete(handler);
+  });
 }
 
 export { Channel };

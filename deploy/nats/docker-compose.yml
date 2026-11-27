@@ -6,6 +6,9 @@
 #   Stop:    docker compose -f deploy/nats/docker-compose.yml down
 #   Wipe JS: docker compose -f deploy/nats/docker-compose.yml down -v
 #
+#   Web UI:  docker compose -f deploy/nats/docker-compose.yml --profile web up -d --build
+#            then open http://localhost:8080 (STUDIO_PORT=… to change the port)
+#
 # The app's default profile connects to nats://127.0.0.1:4222, which maps here.
 name: nats-studio
 
@@ -30,6 +33,29 @@ services:
       retries: 5
       start_period: 5s
 
+  # NATS Studio as a web app (apps/server). Opt-in: only starts with --profile web.
+  studio:
+    profiles: ["web"]
+    build:
+      context: ../..
+      dockerfile: apps/server/Dockerfile
+    image: nats-studio-web
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${STUDIO_PORT:-8080}:8080" # localhost only: there is no login
+    # Lets profiles reach a NATS on your host as nats://host.docker.internal:4222 (Linux too).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      nats:
+        condition: service_healthy
+    volumes:
+      - studio-data:/data # profiles, settings, saved requests, secrets
+      - ./files:/files # object-store streaming upload/download paths
+
 volumes:
   jetstream:
     name: nats-studio-jetstream
+  studio-data:
+    name: nats-studio-web-data

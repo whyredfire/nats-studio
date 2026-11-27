@@ -20,6 +20,9 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
+# Web UI object-store file exchange (deploy/nats/docker-compose.yml)
+/deploy/nats/files
+
 # Local env
 .env
 .env.local

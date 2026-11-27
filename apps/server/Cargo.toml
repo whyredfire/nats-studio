@@ -1,0 +1,37 @@
+[package]
+name = "nats-studio-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "NATS Studio as a local web app: the desktop command surface over a WebSocket, for local development (e.g. in a container)."
+
+[[bin]]
+name = "nats-studio-server"
+path = "src/main.rs"
+
+[dependencies]
+axum = { workspace = true }
+tower-http = { workspace = true }
+futures = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+tracing = { workspace = true }
+rustls = { workspace = true }
+ns-types = { workspace = true }
+ns-core = { workspace = true }
+ns-event = { workspace = true }
+ns-storage = { workspace = true }
+ns-security = { workspace = true }
+ns-nats = { workspace = true }
+ns-connection = { workspace = true }
+ns-pubsub = { workspace = true }
+ns-jetstream = { workspace = true }
+ns-monitor = { workspace = true }
+ns-telemetry = { workspace = true }
+# Without the default `tauri` feature: the server must not link webkit/gtk.
+ns-ipc = { path = "../../crates/ns-ipc", default-features = false }

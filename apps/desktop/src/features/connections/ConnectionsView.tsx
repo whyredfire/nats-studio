@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import {
   ConnectionStatus,
   ipc,
+  isWeb,
   type ConnectionAuth,
   type ConnectionProfile,
   type ConnectionProfileInput,
@@ -170,7 +171,9 @@ function ProfileForm(props: {
   const initAuthKind: AuthKind =
     init?.auth.kind === "userPassword" || init?.auth.kind === "token" ? init.auth.kind : "none";
   const [name, setName] = useState(init?.name ?? "Local");
-  const [server, setServer] = useState(init?.servers[0] ?? "nats://127.0.0.1:4222");
+  const [server, setServer] = useState(
+    init?.servers[0] ?? import.meta.env.VITE_DEFAULT_NATS_URL ?? "nats://127.0.0.1:4222",
+  );
   const [monitorUrl, setMonitorUrl] = useState(init?.monitorUrl ?? "");
   const [authKind, setAuthKind] = useState<AuthKind>(initAuthKind);
   const [username, setUsername] = useState(init?.auth.kind === "userPassword" ? init.auth.data.username : "");
@@ -356,9 +359,12 @@ function PathField(props: {
           onChange={(e) => props.onChange(e.target.value)}
           placeholder={props.placeholder}
         />
-        <Button type="button" size="sm" variant="outline" onClick={() => void browse()}>
-          Browse
-        </Button>
+        {/* web build: no native picker; type a path inside the server container */}
+        {!isWeb && (
+          <Button type="button" size="sm" variant="outline" onClick={() => void browse()}>
+            Browse
+          </Button>
+        )}
       </div>
     </div>
   );

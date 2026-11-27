@@ -9,10 +9,13 @@
 //! a later phase). Producers are never blocked by a slow UI.
 
 use ns_core::Event;
+#[cfg(feature = "tauri")]
 use ns_event::EventBus;
 use ns_types::AppEvent;
+#[cfg(feature = "tauri")]
 use tauri::{AppHandle, Emitter, Runtime};
 use time::format_description::well_known::Rfc3339;
+#[cfg(feature = "tauri")]
 use tokio::sync::broadcast::error::RecvError;
 
 /// The single Tauri event name every bridged [`AppEvent`] is emitted under.
@@ -20,6 +23,7 @@ pub const EVENT_CHANNEL: &str = "ns://event";
 
 /// Start forwarding bus events to the WebView on a background task. Returns
 /// immediately; the task runs until the bus is dropped.
+#[cfg(feature = "tauri")]
 pub fn start_event_bridge<R: Runtime>(app: AppHandle<R>, bus: &EventBus) {
     let mut rx = bus.subscribe();
     tauri::async_runtime::spawn(async move {
@@ -41,7 +45,8 @@ pub fn start_event_bridge<R: Runtime>(app: AppHandle<R>, bus: &EventBus) {
 }
 
 /// Convert an internal [`Event`] into the wire [`AppEvent`].
-fn to_app_event(event: &Event) -> AppEvent {
+#[must_use]
+pub fn to_app_event(event: &Event) -> AppEvent {
     AppEvent {
         topic: event.topic.as_uri().to_owned(),
         connection_id: event.connection_id.clone(),

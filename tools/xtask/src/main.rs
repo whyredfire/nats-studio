@@ -75,7 +75,7 @@ fn layer_of(name: &str) -> Option<u8> {
         "ns-connection" | "ns-pubsub" | "ns-jetstream" | "ns-monitor" | "ns-subject"
         | "ns-terminal" | "ns-plugin" => 2,
         "ns-dashboard" | "ns-ipc" => 3,
-        "nats-studio" => 4,
+        "nats-studio" | "nats-studio-server" => 4,
         "xtask" => 99,
         _ => return None,
     })

@@ -8,5 +8,7 @@
 mod bridge;
 mod error;
 
-pub use bridge::{start_event_bridge, EVENT_CHANNEL};
+#[cfg(feature = "tauri")]
+pub use bridge::start_event_bridge;
+pub use bridge::{to_app_event, EVENT_CHANNEL};
 pub use error::{map_ipc, to_ipc_error};

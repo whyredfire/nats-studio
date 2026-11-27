@@ -10,10 +10,15 @@ publish = false
 ns-types = { workspace = true }
 ns-core = { workspace = true }
 ns-event = { workspace = true }
-tauri = { workspace = true }
+tauri = { workspace = true, optional = true }
 time = { workspace = true }
 tracing = { workspace = true }
 tokio = { workspace = true }
+
+[features]
+# The Tauri event bridge. The web server builds without it (no webkit/gtk).
+default = ["tauri"]
+tauri = ["dep:tauri"]
 
 [dev-dependencies]
 thiserror = { workspace = true }

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { ipc } from "@bindings";
+import { ipc, isWeb } from "@bindings";
 import type { ObjectInfoDto, ObjectProgress } from "@bindings";
 import { LIST_REFETCH_MS } from "../../lib/liveEvents";
 import { RequireConnection } from "../../components/RequireConnection";
@@ -141,7 +141,10 @@ function ObjectStore({ connId }: { connId: string }): JSX.Element {
 
   async function streamUpload(): Promise<void> {
     if (!bucket) return;
-    const picked = await open({ multiple: false, title: "Pick a file to upload" });
+    // web build: no native picker; the path is on the server (mount files into the container)
+    const picked = isWeb
+      ? window.prompt("Path of the file to upload, inside the server container", "/files/")
+      : await open({ multiple: false, title: "Pick a file to upload" });
     if (typeof picked !== "string") return;
     const name = basename(picked);
     setStreamUpErr(null);
@@ -393,7 +396,9 @@ function ObjectDetail({
   const [streamErr, setStreamErr] = useState<string | null>(null);
 
   async function streamDownload(): Promise<void> {
-    const picked = await save({ defaultPath: object.name, title: "Save object as" });
+    const picked = isWeb
+      ? window.prompt("Save to path inside the server container", `/files/${object.name}`)
+      : await save({ defaultPath: object.name, title: "Save object as" });
     if (!picked) return;
     setStreamErr(null);
     setDl(null);
